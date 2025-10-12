@@ -1,0 +1,48 @@
+//
+1.	TDOA Equations:
+You have three microphones: Mic1Mic1Mic1, Mic2Mic2Mic2, and Mic3Mic3Mic3, each positioned at specific coordinates:
+o	Mic1=(x1,y1)Mic1 = (x_1, y_1)Mic1=(x1,y1)
+o	Mic2=(x2,y2)Mic2 = (x_2, y_2)Mic2=(x2,y2)
+o	Mic3=(x3,y3)Mic3 = (x_3, y_3)Mic3=(x3,y3)
+The time differences of arrival (Δt12\Delta t_{12}Δt12 and Δt13\Delta t_{13}Δt13) are measured between:
+o	Mic1Mic1Mic1 and Mic2Mic2Mic2, denoted as Δt12\Delta t_{12}Δt12
+o	Mic1Mic1Mic1 and Mic3Mic3Mic3, denoted as Δt13\Delta t_{13}Δt13
+The speed of sound in the medium (water in your case) is denoted as vvv, and the corresponding distance differences Δd12\Delta d_{12}Δd12 and Δd13\Delta d_{13}Δd13 are calculated using:
+
+import numpy as np
+from scipy.optimize import least_squares
+
+# Define speed of sound underwater acoustics
+sound_speed = 1500    
+
+def time_difference_model(params, microphones):
+    """
+    Predict time differences of arrival (TDOA) for a candidate (x, y).
+    Returns predicted differences relative to microphone 0.
+    """
+    x, y = params
+    # Compute distance to each mic
+    dists = np.array([np.hypot(x - mic[0], y - mic[1]) for mic in microphones])
+    # Convert distance to time of arrival
+    times = dists / sound_speed
+    # Convert to differences relative to mic0
+    return times - times[0]
+
+def objective(params, microphones, observed_differences):
+    """
+    Residual function: predicted TDOA - observed TDOA.
+    """
+    predicted_diffs = time_difference_model(params, microphones)
+    return predicted_diffs[1:] - np.array(observed_differences)
+
+# Example microphone setup (coordinates in meters)
+microphones = [(0, 0), (1, 0), (0, 1)]
+
+# Example observed time differences (in seconds, relative to mic0)
+# For N mics, this should have length N-1
+observed_differences = [0.01, -0.02]  # mic1 - mic0, mic2 - mic0
+
+# Solve with initial guess (x0, y0)
+result = least_squares(objective, x0=[0.5, 0.5], args=(microphones, observed_differences))
+
+print("Estimated position:", result.x)

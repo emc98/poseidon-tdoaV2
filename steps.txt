@@ -1,0 +1,8 @@
+1.sampling: working closely with adc and mcu to sample 
+hydrophone data to be used in python/matlab
+2.using the samples, perform cross correlation on each signal against knwn chirp, 
+then against each other to compute time differential
+3. use optimization to approximate 
+x,y from both time differential non linear equations
+4. gui
+
