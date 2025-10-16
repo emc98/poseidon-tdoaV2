@@ -37,9 +37,21 @@ def estimate_position(microphones, true_position, depth_sensor_reading) -> Targe
     x, y = map(float, result.x)
     
     # 3. CRITICAL FIX: Ensure depth (Z) is NEGATIVE for visualization
-    z = -abs(float(depth_sensor_reading)) 
+    z = -abs(float(depth_sensor_reading))
+    
+    # 4. Calculate metrics
+    # Calculate position error (distance from estimated to true position)
+    error_m = np.hypot(x - true_position[0], y - true_position[1])
+    
+    # Calculate TDOA residual RMS
+    predicted_diffs = time_difference_model([x, y], microphones)
+    residuals = predicted_diffs[1:] - np.array(observed_differences)
+    tdoa_residual_rms = float(np.sqrt(np.mean(residuals**2)))
+    
+    n_sensors = len(microphones)
 
-    return Target(x, y, z) 
+    return Target(x, y, z, error_m=error_m, n_sensors=n_sensors, 
+                  tdoa_residual_rms=tdoa_residual_rms, note="") 
 
 def get_dummy_position() -> Target:
     """
