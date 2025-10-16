@@ -2,6 +2,9 @@
 import sys
 import os 
 import time
+
+os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+
 from PySide6.QtWidgets import QApplication, QSplashScreen
 from PySide6.QtGui import QPixmap
 from main_window import MainWindow

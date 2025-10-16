@@ -6,3 +6,5 @@ numpy
 pyqtgraph
 PySide6
 scipy
+PyOpenGL
+PyOpenGL_accelerate
