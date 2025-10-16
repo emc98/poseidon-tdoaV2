@@ -1,0 +1,295 @@
+Here’s a paste-ready brief for Replit. It tells them exactly what to add, where to put it, and how to test it.
+
+⸻
+
+POSEIDON (TDOA) — Implementation Brief
+
+Repo
+
+team9senior/senior_design
+Main app entry: app.py → MainWindow in main_window.py.
+
+⸻
+
+0) Setup & Dependencies
+
+Create/activate venv & install:
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -U pip setuptools wheel
+pip install PySide6 pyqtgraph PyOpenGL numpy scipy
+
+Coding style: Use 4 spaces, no tabs. (We hit a TabError in main_window.py—please normalize indentation.)
+
+⸻
+
+1) Add a File menu (New/Open/Save CSV/Save As/Recent/Quit)
+
+Files to edit
+	•	main_window.py (add menu + handlers)
+	•	(Optional) create project.py for load/save project JSON helper
+
+What to build
+	1.	Menu: MenuBar → File
+	2.	Actions + shortcuts:
+	•	New Project Ctrl/Cmd+N
+	•	Open… Ctrl/Cmd+O (load project JSON)
+	•	Save CSV Ctrl/Cmd+S
+	•	Save CSV As… Ctrl/Cmd+Shift+S
+	•	Open Recent (last 5)
+	•	Quit Ctrl/Cmd+Q
+	3.	Use QSettings to persist recent files; use QFileDialog for open/save.
+	4.	CSV schema (header + rows):
+
+timestamp,est_x_m,est_y_m,est_z_m,error_m,n_sensors,tdoa_residual_rms,note
+
+
+
+Code (drop into main_window.py)
+
+At top:
+
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtCore import QSettings
+import csv, time, os
+
+In MainWindow.__init__ (after UI is built):
+
+self._settings = QSettings("PreferredRxx", "POSEIDON")
+self._current_project_path = None
+self._current_csv_path = None
+self._build_file_menu()
+
+Add methods:
+
+def _build_file_menu(self):
+    m = self.menuBar().addMenu("&File")
+    m.addAction(QAction("New Project", self, shortcut=QKeySequence.New, triggered=self.on_new_project))
+    m.addAction(QAction("Open…", self, shortcut=QKeySequence.Open, triggered=self.on_open_project))
+    m.addSeparator()
+    m.addAction(QAction("Save CSV", self, shortcut=QKeySequence.Save, triggered=self.on_save_csv))
+    m.addAction(QAction("Save CSV As…", self, shortcut=QKeySequence("Ctrl+Shift+S"), triggered=self.on_save_csv_as))
+    m.addSeparator()
+    self._recent_menu = m.addMenu("Open Recent")
+    self._refresh_recent_menu()
+    m.addSeparator()
+    m.addAction(QAction("Quit", self, shortcut=QKeySequence.Quit, triggered=self.close))
+
+def _refresh_recent_menu(self):
+    self._recent_menu.clear()
+    files = self._settings.value("recentFiles", [], list)
+    if not files:
+        a = self._recent_menu.addAction("(No recent files)"); a.setEnabled(False); return
+    for p in files[:5]:
+        act = self._recent_menu.addAction(p)
+        act.triggered.connect(lambda _, path=p: self._open_project_path(path))
+
+def _remember_recent(self, path: str):
+    files = self._settings.value("recentFiles", [], list)
+    if path in files: files.remove(path)
+    files.insert(0, path)
+    self._settings.setValue("recentFiles", files[:10])
+    self._refresh_recent_menu()
+
+def on_new_project(self):
+    # TODO: reset your data/engine/canvas appropriately
+    if hasattr(self, "viewer"): self.viewer.reset()
+    if hasattr(self, "tdoa_engine"): self.tdoa_engine.reset()
+    if hasattr(self, "tracker3d"): self.tracker3d.clear_trail()
+    self._current_project_path = None
+    self._current_csv_path = None
+    self.statusBar().showMessage("New project", 2500)
+
+def on_open_project(self):
+    path, _ = QFileDialog.getOpenFileName(self, "Open Project", "", "POSEIDON Project (*.json);;All Files (*)")
+    if path: self._open_project_path(path)
+
+def _open_project_path(self, path: str):
+    try:
+        # implement the load; minimally set origin, sensor layout, etc.
+        # self.project.load_from_json(path)
+        self._current_project_path = path
+        self._remember_recent(path)
+        self.statusBar().showMessage(f"Opened: {os.path.basename(path)}", 2500)
+    except Exception as e:
+        QMessageBox.critical(self, "Open Failed", str(e))
+
+def on_save_csv(self):
+    if not self._current_csv_path:
+        return self.on_save_csv_as()
+    self._write_csv(self._current_csv_path)
+
+def on_save_csv_as(self):
+    path, _ = QFileDialog.getSaveFileName(self, "Save CSV", "poseidon_results.csv", "CSV Files (*.csv)")
+    if not path: return
+    if not path.lower().endswith(".csv"): path += ".csv"
+    self._current_csv_path = path
+    self._write_csv(path)
+
+def _write_csv(self, path: str):
+    try:
+        rows = self._collect_rows_for_export()
+        with open(path, "w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=[
+                "timestamp","est_x_m","est_y_m","est_z_m","error_m","n_sensors","tdoa_residual_rms","note"
+            ])
+            writer.writeheader()
+            writer.writerows(rows)
+        self.statusBar().showMessage(f"Saved: {os.path.basename(path)}", 2500)
+        self._remember_recent(path)
+    except Exception as e:
+        QMessageBox.critical(self, "Save Failed", str(e))
+
+def _collect_rows_for_export(self):
+    # TODO: adapt to your data model
+    rows = []
+    if hasattr(self, "tdoa_engine") and hasattr(self.tdoa_engine, "solution_history"):
+        for p in self.tdoa_engine.solution_history:
+            t = getattr(p, "ts", time.time())
+            x,y,z = getattr(p, "xyz", (0,0,0))
+            err = getattr(p, "error_m", 0.0)
+            n   = getattr(p, "n_sensors", 0)
+            rms = getattr(p, "resid_rms", 0.0)
+            note= getattr(p, "note", "")
+            rows.append({
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)),
+                "est_x_m": x, "est_y_m": y, "est_z_m": z,
+                "error_m": err, "n_sensors": n, "tdoa_residual_rms": rms, "note": note
+            })
+    return rows
+
+
+⸻
+
+2) Add a 3D Tracker view (array + target + trail)
+
+New file
+
+Create tracker3d.py in repo root:
+
+from PySide6.QtWidgets import QWidget, QVBoxLayout
+import numpy as np
+import pyqtgraph as pg
+import pyqtgraph.opengl as gl
+
+def _sphere(radius=2.6, color=(0.05,0.49,0.85,1.0), rows=24, cols=24):
+    md = gl.MeshData.sphere(rows, cols, radius=radius)
+    return gl.GLMeshItem(meshdata=md, smooth=True, color=color, shader='shaded', drawEdges=False)
+
+def _pyramid(scale=3.2, color=(0.12,0.65,0.28,1.0)):
+    v = np.array([[0,0,1],[-1,-1,0],[1,-1,0],[1,1,0],[-1,1,0]], float)*scale
+    f = np.array([[0,1,2],[0,2,3],[0,3,4],[0,4,1],[1,2,3],[1,3,4]])
+    md = gl.MeshData(vertexes=v, faces=f)
+    return gl.GLMeshItem(meshdata=md, smooth=False, color=color, shader='shaded')
+
+class Tracker3D(QWidget):
+    """Green pyramid = us; Blue sphere = target; Blue line = trail."""
+    def __init__(self, parent=None, world_size=200.0, ring_radius=50.0):
+        super().__init__(parent)
+        self.view = gl.GLViewWidget()
+        self.view.setBackgroundColor((20,20,20))
+        self.view.opts.update(distance=world_size*1.25, elevation=25, azimuth=40)
+        lay = QVBoxLayout(self); lay.setContentsMargins(0,0,0,0); lay.addWidget(self.view)
+
+        grid = gl.GLGridItem(); grid.setSize(world_size,world_size); grid.setSpacing(world_size/20,world_size/20); grid.setDepthValue(1)
+        self.view.addItem(grid)
+        self.axes = gl.GLAxisItem(size=pg.Vector(30,30,30)); self.view.addItem(self.axes)
+
+        self.us = _pyramid(); self.view.addItem(self.us)
+        self.ring = self._ring(ring_radius); self.view.addItem(self.ring)
+
+        self.target = _sphere(); self.view.addItem(self.target)
+        self._trail = []; self.trail = gl.GLLinePlotItem(width=2.0, antialias=True, color=(0.2,0.6,1.0,0.7))
+        self.view.addItem(self.trail)
+
+    def set_origin(self, x=0.0, y=0.0, z=0.0):
+        self.us.resetTransform(); self.us.translate(float(x),float(y),float(z))
+
+    def set_ring_radius(self, r=50.0):
+        self.view.removeItem(self.ring); self.ring = self._ring(r); self.view.addItem(self.ring)
+
+    def update_target(self, x, y, z, add_to_trail=True, max_trail=1000):
+        self.target.resetTransform(); self.target.translate(float(x),float(y),float(z))
+        if add_to_trail:
+            self._trail.append([x,y,z])
+            if len(self._trail) > max_trail: self._trail = self._trail[-max_trail:]
+            self.trail.setData(pos=np.asarray(self._trail, float))
+
+    def clear_trail(self):
+        self._trail = []; self.trail.setData(pos=np.zeros((0,3)))
+
+    def _ring(self, radius=50.0, z=0.02, color=(0.2,0.6,1.0,0.08), segments=128):
+        th = np.linspace(0,2*np.pi,segments,endpoint=True)
+        pts = np.c_[radius*np.cos(th), radius*np.sin(th), np.full_like(th, z)]
+        return gl.GLLinePlotItem(pos=pts, mode='line_strip', width=1.5, color=color, antialias=True)
+
+Wire it in (main_window.py)
+
+Top:
+
+from tracker3d import Tracker3D
+
+Inside __init__ (choose one of these depending on your UI):
+
+# 1) If you use tabs:
+# self.tracker3d = Tracker3D(world_size=200, ring_radius=75)
+# self.tracker3d.set_origin(0,0,0)
+# self.tabs.addTab(self.tracker3d, "3D Tracker")
+
+# 2) If you use a main layout (no tabs):
+self.tracker3d = Tracker3D(world_size=200, ring_radius=75)
+self.tracker3d.set_origin(0,0,0)
+self.mainLayout.addWidget(self.tracker3d)
+
+Update the tracker when a position is solved
+
+Where you finish a TDOA solve (after scipy.optimize.least_squares), call:
+
+self.tracker3d.update_target(x, y, z, add_to_trail=True)
+
+(If the solve runs in a worker thread, emit a signal that the main thread connects to update_target.)
+
+⸻
+
+3) Quality-of-life features
+
+Implement these after the core above:
+	•	Autosave toggle: save CSV to autosaves/poseidon_YYYYMMDD_HHMM.csv every 2–5 min.
+	•	Export plot as PNG (from the 3D view).
+	•	Preferences dialog (QSettings-backed): default save dir, CSV delimiter, units (m/ft), theme (light/dark).
+	•	Status bar messages for long operations; non-blocking toasts for Save/Open.
+	•	Undo/Redo for sensor layout edits (if applicable).
+
+⸻
+
+4) Acceptance criteria
+	•	File menu exists with working shortcuts; cancel never crashes.
+	•	Open/Save CSV works; saved file opens in Excel/Sheets with valid headers.
+	•	Recent files shows last 5 across restarts.
+	•	New Project clears state and 3D trail.
+	•	3D tracker renders: green us marker, blue target sphere, trail line, grid + ring.
+	•	Position updates move the target smoothly at ~10–20 Hz.
+	•	Code has no tabs, only 4-space indentation.
+
+⸻
+
+5) Deliverables
+	•	Updated main_window.py
+	•	New tracker3d.py
+	•	(Optional) project.py helper
+	•	requirements.txt updated:
+
+PySide6
+pyqtgraph
+PyOpenGL
+numpy
+scipy
+
+
+	•	Short README note: run instructions and keyboard shortcuts.
+
+⸻
+
+If you need me to target a specific layout (tabs vs single layout), ping me with the first 50–80 lines of main_window.py and I’ll place the exact addWidget/addTab lines.
