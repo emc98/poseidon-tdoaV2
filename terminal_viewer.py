@@ -14,15 +14,27 @@ class TerminalViewer(QWidget):
 
         layout = QVBoxLayout(self)
 
-        # Terminal display
+        # Terminal display with dark theme
         self.terminal = QPlainTextEdit()
         self.terminal.setReadOnly(True)
-        # ... (rest of setup remains the same) ...
-
+        self.terminal.setStyleSheet("""
+        QPlainTextEdit {
+            background:#0f0f0f; color:#e8e8e8;
+            border:1px solid #2e2e2e; border-radius:6px;
+            font-family: Menlo, Consolas, monospace; font-size:12px;
+            padding: 4px;
+        }
+        """)
         layout.addWidget(self.terminal)
 
-        # Control button
+        # Control button with styling
         self.toggle_btn = QPushButton("Start Tracking")
+        self.toggle_btn.setStyleSheet("""
+        QPushButton {
+            background:#e03a3a; color:white; font-weight:600; border-radius:8px; padding:10px 18px;
+        }
+        QPushButton:pressed { background:#c33434; }
+        """)
         layout.addWidget(self.toggle_btn)
 
         # CRITICAL FIX: Remove QTimer logic (self.timer, self.timer.timeout.connect...)
@@ -35,9 +47,21 @@ class TerminalViewer(QWidget):
         # Update internal state and button text
         self.is_tracking = not self.is_tracking
         if self.is_tracking:
-            self.toggle_btn.setText("Stop Tracking")
+            self.toggle_btn.setText("Stop")
+            self.toggle_btn.setStyleSheet("""
+            QPushButton {
+                background:#444; color:#eee; border-radius:8px; padding:10px 18px;
+            }
+            QPushButton:pressed { background:#333; }
+            """)
         else:
             self.toggle_btn.setText("Start Tracking")
+            self.toggle_btn.setStyleSheet("""
+            QPushButton {
+                background:#e03a3a; color:white; font-weight:600; border-radius:8px; padding:10px 18px;
+            }
+            QPushButton:pressed { background:#c33434; }
+            """)
         
         # Emit the signal so MainWindow can start/stop its single timer
         self.tracking_toggled.emit(self.is_tracking)
