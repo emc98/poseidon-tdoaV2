@@ -1,0 +1,166 @@
+Perfect—here are small, paste-ready changes to get exactly what you asked:
+	•	live X/Y/Z (meters) HUD on the 3D view
+	•	smaller blue sphere so motion is easier to see
+	•	more vibrant pyramid (“us”)
+	•	a simple Legend panel (colors + labels)
+	•	keep everything meters
+
+Below I show edits only (you can paste them right into your files).
+
+⸻
+
+1) tracker3d.py — visuals + coords HUD
+
+(a) Make the pyramid brighter + expose a setter
+
+Find your _pyramid(...) helper and change its default color to a more vibrant green:
+
+def _pyramid(scale=3.2, color=(0.00, 0.90, 0.35, 1.0)):  # brighter green
+    ...
+
+If you create the pyramid like this:
+
+self.us = _pyramid()  # already vibrant now
+
+Optionally add a setter:
+
+def set_us_color(self, rgba=(0.00, 0.90, 0.35, 1.0)):
+    self.view.removeItem(self.us)
+    self.us = _pyramid(color=rgba)
+    self.view.addItem(self.us)
+
+(b) Make the blue sphere smaller
+
+Where you create your target(s), reduce the radius:
+
+# single-target
+self.target = _sphere(radius=1.6, color=(0.05, 0.49, 0.85, 1.0))  # was ~2.6
+
+# OR, for multi-target “add_target”
+def add_target(self, color=(0.05,0.49,0.85,1.0), radius=1.6):  # default smaller
+    mesh  = _sphere(radius=radius, color=color)
+    ...
+
+(c) Add a tiny coords HUD (shows meters) in the GL view
+
+At the top of the file:
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel
+
+In Tracker3D.__init__ (after self.view is created):
+
+# HUD: coords (top-left overlay)
+self.hud = QLabel(self.view)
+self.hud.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+self.hud.move(12, 12)
+self.hud.setStyleSheet("""
+QLabel {
+  background: rgba(0,0,0,140);
+  color: #e8f1ff;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+""")
+self.hud.setText("x=0.00 m  y=0.00 m  z=0.00 m")
+self.hud.adjustSize()
+self.hud.raise_()
+
+Update the HUD whenever the primary target moves. If you use the single-target API:
+
+def update_target(self, x, y, z, add_to_trail=True, max_trail=1000):
+    ...
+    self.hud.setText(f"x={x:0.2f} m  y={y:0.2f} m  z={z:0.2f} m")
+    self.hud.adjustSize()
+
+If you use multi-target (update_target_i), update from whichever target you want shown (e.g., index 0):
+
+def update_target_i(self, i, x, y, z, add_to_trail=True, max_trail=1000):
+    ...
+    if i == 0:
+        self.hud.setText(f"x={x:0.2f} m  y={y:0.2f} m  z={z:0.2f} m")
+        self.hud.adjustSize()
+
+That’s it—the HUD will float on top of the 3D scene and always display meters.
+
+⸻
+
+2) main_window.py — add a Legend to the right panel
+
+Right where you build the right “Control & Data Panel”, add a small legend card. This uses the same colors as the scene (edit if yours differ).
+
+from PySide6.QtWidgets import QGroupBox, QVBoxLayout, QLabel, QWidget, QHBoxLayout
+
+legend = QGroupBox("Legend")
+legendLay = QVBoxLayout(legend)
+
+def swatch(color_name, label_text):
+    row = QWidget(); rlay = QHBoxLayout(row); rlay.setContentsMargins(0,0,0,0)
+    sq = QLabel(); sq.setFixedSize(14,14)
+    sq.setStyleSheet(f"background:{color_name}; border-radius:3px;")
+    txt = QLabel(label_text); txt.setStyleSheet("color:#ddd;")
+    rlay.addWidget(sq); rlay.addSpacing(8); rlay.addWidget(txt); rlay.addStretch(1)
+    return row
+
+legendLay.addWidget(swatch("#00e05a", "Us / Array (pyramid)"))     # matches vibrant green
+legendLay.addWidget(swatch("#1f88e5", "Target 1 (sphere + trail)"))
+legendLay.addWidget(swatch("#f29a1a", "Target 2 (sphere + trail)"))
+legendLay.addWidget(swatch("#888888", "Range ring / grid"))
+self.panelLayout.addWidget(legend)
+
+# (Optional) style to match your dark theme:
+legend.setStyleSheet("""
+QGroupBox {
+  margin-top: 12px; background:#111; border:1px solid #2a2a2a; border-radius:8px;
+  padding: 10px; color:#eaeaea; font-weight:600;
+}
+QGroupBox::title { subcontrol-origin: margin; left: 12px; top: -6px; padding: 0 4px; }
+""")
+
+
+⸻
+
+3) (Optional) show units beside numeric labels you already have
+
+Wherever you show numbers in the panel/log, add “m”:
+
+self.lblT1.setText(f"x={x1:.2f} m  y={y1:.2f} m  z={z1:.2f} m")
+self.lblT2.setText(f"x={x2:.2f} m  y={y2:.2f} m  z={z2:.2f} m")
+
+And if you write to the log:
+
+self.log.append(f"{ts} → x:{x:.2f} m, y:{y:.2f} m, z:{z:.2f} m")
+
+
+⸻
+
+4) (Optional) make the “Start/Stop” buttons pop
+
+If you haven’t already:
+
+self.startBtn.setStyleSheet("""
+QPushButton {
+  background:#e03a3a; color:white; font-weight:600; border-radius:8px; padding:10px 18px;
+}
+QPushButton:pressed { background:#c33434; }
+""")
+self.stopBtn.setStyleSheet("""
+QPushButton {
+  background:#444; color:#eee; border-radius:8px; padding:10px 18px;
+}
+QPushButton:pressed { background:#333; }
+""")
+
+
+⸻
+
+Recap
+	•	Smaller sphere → change radius to 1.6
+	•	Vibrant pyramid → _pyramid(... color=(0.00, 0.90, 0.35, 1.0))
+	•	Meters everywhere → append “m” in HUD/panels/logs
+	•	Legend → right panel QGroupBox with color swatches
+	•	Coords HUD → QLabel overlay inside Tracker3D (auto-updated)
+
+If you paste these in as-is, you should see all four changes immediately. If your layout code is a little different and you want me to point to the exact line numbers, paste the relevant portions of main_window.py and I’ll mark the insertion points.

@@ -1,0 +1,251 @@
+Awesome—here’s a clean, copy-paste brief you can hand to Replit that covers zoom controls, a useful Control/Data panel, multi-target (2+) simulation + tracking hooks, and UI polish. I included focused code blocks so they can drop things in without guesswork.
+
+⸻
+
+POSEIDON (TDOA) — Next Sprint Brief
+
+Ground rules
+	•	Python 3.10+ in .venv.
+	•	Use 4 spaces (no tabs).
+	•	Deps already used: PySide6, pyqtgraph, PyOpenGL, numpy, scipy.
+
+⸻
+
+1) 3D view: add explicit zoom & camera controls
+
+What to add (to tracker3d.py)
+	•	Mouse wheel already zooms; add UI controls + shortcuts:
+	•	Zoom In + / = (also button)
+	•	Zoom Out - (also button)
+	•	Reset View R
+	•	Fit to Content F
+
+# tracker3d.py (inside Tracker3D)
+def zoom(self, factor=0.9):
+    d = self.view.opts['distance']
+    self.view.opts['distance'] = max(5.0, d*factor)
+
+def reset_view(self, distance=250, elev=25, az=40):
+    self.view.opts.update(distance=distance, elevation=elev, azimuth=az)
+
+def fit_to_content(self, margin=20):
+    # If we keep trail or multiple targets, compute extents; fallback to world_size
+    items = []
+    if getattr(self, "_trail", None): items += self._trail
+    if getattr(self, "_targets", None): 
+        items += [t["pos"] for t in self._targets if "pos" in t]
+    extent = 100
+    if items:
+        arr = np.array(items, float)
+        r = np.linalg.norm(arr[:,:2], axis=1).max(initial=1.0) + margin
+        extent = max(50, r*2)
+    self.view.opts.update(distance=extent)
+
+Wire buttons/shortcuts (in your MainWindow.__init__)
+
+# after self.tracker3d is created
+from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtWidgets import QHBoxLayout, QPushButton
+
+# buttons row
+zoomBar = QHBoxLayout()
+btnIn  = QPushButton("+"); btnOut = QPushButton("–"); btnFit = QPushButton("Fit"); btnReset = QPushButton("Reset")
+for b in (btnIn, btnOut, btnFit, btnReset):
+    b.setFixedWidth(56)
+zoomBar.addWidget(btnIn); zoomBar.addWidget(btnOut); zoomBar.addWidget(btnFit); zoomBar.addWidget(btnReset)
+self.mainLayout.addLayout(zoomBar)
+
+btnIn.clicked.connect(lambda: self.tracker3d.zoom(0.9))
+btnOut.clicked.connect(lambda: self.tracker3d.zoom(1.1))
+btnFit.clicked.connect(self.tracker3d.fit_to_content)
+btnReset.clicked.connect(self.tracker3d.reset_view)
+
+QShortcut(QKeySequence.ZoomIn,  self, activated=lambda: self.tracker3d.zoom(0.9))
+QShortcut(QKeySequence.ZoomOut, self, activated=lambda: self.tracker3d.zoom(1.1))
+QShortcut(QKeySequence("R"),    self, activated=self.tracker3d.reset_view)
+QShortcut(QKeySequence("F"),    self, activated=self.tracker3d.fit_to_content)
+
+
+⸻
+
+2) Control & Data panel content (right side)
+
+Goals
+	•	Live readouts for each target
+	•	Toggles for visuals
+	•	Simulation controls
+
+UI (in MainWindow.__init__)
+
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QGroupBox, QFormLayout, QLabel, QCheckBox, QSpinBox, QComboBox
+
+# Right panel root
+self.panel = QWidget(); self.panelLayout = QVBoxLayout(self.panel)
+
+# A) Visual toggles
+boxVis = QGroupBox("View Options"); formV = QFormLayout(boxVis)
+self.chkTrail = QCheckBox("Show trail"); self.chkTrail.setChecked(True)
+self.chkRing  = QCheckBox("Show range ring"); self.chkRing.setChecked(True)
+formV.addRow(self.chkTrail); formV.addRow(self.chkRing)
+self.panelLayout.addWidget(boxVis)
+self.chkTrail.toggled.connect(lambda v: self.tracker3d.trail.setVisible(v))
+self.chkRing.toggled.connect(lambda v: self.tracker3d.ring.setVisible(v))
+
+# B) Simulation control
+boxSim = QGroupBox("Simulation"); formS = QFormLayout(boxSim)
+self.cmbScenario = QComboBox(); self.cmbScenario.addItems(["Single target", "Two targets"])
+self.spdHz = QSpinBox(); self.spdHz.setRange(1,60); self.spdHz.setValue(20); self.spdHz.setSuffix(" Hz")
+formS.addRow("Scenario:", self.cmbScenario)
+formS.addRow("Update rate:", self.spdHz)
+self.panelLayout.addWidget(boxSim)
+
+# C) Per-target metrics box
+self.targetsBox = QGroupBox("Targets"); self.targetsForm = QFormLayout(self.targetsBox)
+self.lblT1 = QLabel("x=–  y=–  z=–  err=–")
+self.lblT2 = QLabel("x=–  y=–  z=–  err=–")
+self.targetsForm.addRow("Target 1:", self.lblT1)
+self.targetsForm.addRow("Target 2:", self.lblT2)
+self.panelLayout.addWidget(self.targetsBox)
+
+Hook these labels when you update positions:
+
+self.lblT1.setText(f"x={x1:.2f}  y={y1:.2f}  z={z1:.2f}  err={e1:.2f}")
+self.lblT2.setText(f"x={x2:.2f}  y={y2:.2f}  z={z2:.2f}  err={e2:.2f}")
+
+
+⸻
+
+3) Multiple targets (simulation + tracking hooks)
+
+A) Extend tracker3d.py to handle N targets
+
+# in Tracker3D.__init__
+self._targets = []  # list of dicts: {"mesh": GLMeshItem, "trail": GLLinePlotItem, "path":[], "color":(r,g,b,a)}
+def add_target(self, color=(0.05,0.49,0.85,1.0), radius=2.6):
+    mesh = _sphere(radius=radius, color=color)
+    trail = gl.GLLinePlotItem(width=2.0, antialias=True, color=(*color[:3], 0.7))
+    self.view.addItem(mesh); self.view.addItem(trail)
+    self._targets.append({"mesh":mesh, "trail":trail, "path":[], "color":color})
+    return len(self._targets)-1
+
+def update_target_i(self, i, x, y, z, add_to_trail=True, max_trail=1000):
+    t = self._targets[i]
+    t["mesh"].resetTransform(); t["mesh"].translate(float(x),float(y),float(z))
+    if add_to_trail:
+        t["path"].append([x,y,z])
+        if len(t["path"])>max_trail: t["path"]=t["path"][-max_trail:]
+        t["trail"].setData(pos=np.asarray(t["path"], float))
+    t["pos"] = (x,y,z)
+
+def clear_all_trails(self):
+    for t in self._targets:
+        t["path"] = []
+        t["trail"].setData(pos=np.zeros((0,3)))
+
+Create two targets (e.g., blue & orange) in your window setup:
+
+self.id1 = self.tracker3d.add_target(color=(0.05,0.49,0.85,1.0))
+self.id2 = self.tracker3d.add_target(color=(1.0,0.55,0.1,1.0))
+
+B) Simulation of two objects (no live data yet)
+
+from PySide6.QtCore import QTimer
+import math, time
+self.simTimer = QTimer()
+def _sim_tick():
+    t = time.time()
+    # Target 1: a Lissajous path
+    x1 = 40*math.cos(t*0.6); y1 = 35*math.sin(t*0.4); z1 = -5 + 8*math.sin(t*0.3)
+    # Target 2: circle with vertical bob
+    x2 = -30*math.cos(t*0.45); y2 = 30*math.sin(t*0.45); z2 = -3 + 5*math.cos(t*0.25)
+
+    self.tracker3d.update_target_i(self.id1, x1,y1,z1, add_to_trail=self.chkTrail.isChecked())
+    self.tracker3d.update_target_i(self.id2, x2,y2,z2, add_to_trail=self.chkTrail.isChecked())
+
+    # update labels
+    self.lblT1.setText(f"x={x1:5.2f}  y={y1:5.2f}  z={z1:5.2f}")
+    self.lblT2.setText(f"x={x2:5.2f}  y={y2:5.2f}  z={z2:5.2f}")
+
+def start_sim():
+    hz = max(1, self.spdHz.value())
+    self.simTimer.start(int(1000/hz))
+def stop_sim():
+    self.simTimer.stop()
+
+# hook to your Start/Stop button
+self.startBtn.clicked.connect(lambda: (start_sim(), self.startBtn.setEnabled(False)))
+self.stopBtn.clicked.connect(lambda: (stop_sim(), self.startBtn.setEnabled(True)))
+self.simTimer.timeout.connect(_sim_tick)
+
+C) TDOA multi-target association (stub to integrate later)
+	•	When real data arrives, you will get multiple candidate TDOA solutions per epoch.
+	•	Use a simple Nearest-Neighbor Association by residual RMS to known tracks; if both are close, use gating (max residual threshold) and then choose the nearest predicted position (constant-velocity KF).
+	•	Keep per-target Kalman Filters and update each with the assigned solution.
+
+For now, keep a CSV export with a target_id column:
+
+timestamp,target_id,est_x_m,est_y_m,est_z_m,error_m,residual_rms
+
+Update your _write_csv() to loop over self.tracker3d._targets and their paths.
+
+⸻
+
+4) UI polish
+
+A) Prominent Start/Stop buttons
+
+self.startBtn = QPushButton("Start Tracking")
+self.stopBtn  = QPushButton("Stop")
+self.stopBtn.setEnabled(False)
+
+self.startBtn.setStyleSheet("""
+QPushButton {
+  background:#e03a3a; color:white; font-weight:600; border-radius:8px; padding:10px 18px;
+}
+QPushButton:pressed { background:#c33434; }
+""")
+
+self.stopBtn.setStyleSheet("""
+QPushButton {
+  background:#444; color:#eee; border-radius:8px; padding:10px 18px;
+}
+QPushButton:pressed { background:#333; }
+""")
+
+Enable/disable logic when running simulation/solve.
+
+B) Data log area: clearer borders & font
+
+self.log.setStyleSheet("""
+QTextEdit {
+  background:#0f0f0f; color:#e8e8e8; 
+  border:1px solid #2e2e2e; border-radius:6px; 
+  font-family: Menlo, Consolas, monospace; font-size:12.5px;
+}
+""")
+
+C) Card look for the right panel groups
+
+for g in (boxVis, boxSim, self.targetsBox):
+    g.setStyleSheet("""
+    QGroupBox {
+      margin-top: 12px; background:#111; border:1px solid #2a2a2a; border-radius:8px; 
+      padding: 10px; color:#eaeaea; font-weight:600;
+    }
+    QGroupBox::title { subcontrol-origin: margin; left: 12px; top: -6px; padding: 0 4px; }
+    """)
+
+
+
+
+6) Acceptance criteria
+	•	Zoom buttons & shortcuts work; Reset and Fit behave predictably.
+	•	Right panel shows View Options, Simulation, and Targets with live values.
+	•	Two-target simulation runs at the chosen Hz; both targets render with separate colors and trails.
+	•	“Start Tracking” is clearly visible (red) and toggles with “Stop”.
+	•	Log panel has clear borders and legible font/theme.
+	•	CSV export includes target_id when multiple targets are active.
+
+⸻
+
+
