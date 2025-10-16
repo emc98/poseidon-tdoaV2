@@ -25,7 +25,7 @@ def main():
 
     # Splash screen
     # Use the resource_path function to correctly locate the image
-    splash_pixmap = QPixmap(resource_path(r"images\splashpage.jpg"))
+    splash_pixmap = QPixmap(resource_path(os.path.join("images", "splashpage.jpg")))
     splash_screen = QSplashScreen(splash_pixmap)
     splash_screen.setMask(splash_pixmap.mask())
     splash_screen.show()
