@@ -54,3 +54,6 @@ coverage.xml
 *.cover
 .hypothesis/
 .pytest_cache/
+
+# Replit Agent files (internal use only)
+replit.md
