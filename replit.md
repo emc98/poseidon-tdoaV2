@@ -35,9 +35,24 @@ To run this application locally with full 3D visualization support:
 # Install dependencies
 pip install -r requirements.txt
 
+# Test OpenGL setup (macOS only - optional but recommended)
+python test_macos_opengl.py
+
 # Run the application
 python app.py
 ```
+
+### macOS Setup Notes
+The application now includes automatic macOS detection and configuration:
+- Automatically sets `QT_QPA_PLATFORM=cocoa` for native macOS rendering
+- Configures OpenGL 2.1 compatibility profile
+- Uses desktop OpenGL (not Metal) for QOpenGLWidget support
+
+If you encounter OpenGL errors on macOS:
+1. Run the test script: `python test_macos_opengl.py`
+2. Ensure you're using native Python (not Rosetta on Apple Silicon)
+3. Verify PySide6 version is 6.5.x (not 6.6+): `pip list | grep PySide6`
+4. If needed, reinstall: `pip install --upgrade 'PySide6>=6.5.0,<6.6.0'`
 
 ## Features
 1. **Enhanced 3D Tracking**: 
@@ -86,6 +101,11 @@ For full functionality:
 - **Implemented CSV Export**: Real metrics export with proper schema
 - **Updated Target class**: Now includes error_m, n_sensors, tdoa_residual_rms, note fields
 - **Updated TDOA solver**: Calculates real position error and residual metrics
+- **macOS OpenGL Compatibility**: 
+  - Auto-detects macOS and sets appropriate Qt environment variables
+  - Configures OpenGL 2.1 compatibility profile for QOpenGLWidget
+  - Added test_macos_opengl.py diagnostic script
+  - Pinned PySide6 to 6.5.x (stable OpenGL support)
 
 ## Known Limitations in Replit
 - OpenGL 3D visualization not fully functional due to platform constraints

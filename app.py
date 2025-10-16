@@ -2,11 +2,22 @@
 import sys
 import os 
 import time
+import platform
 
-os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+# Configure Qt platform and OpenGL settings based on environment
+# For macOS: use native Cocoa plugin and desktop OpenGL
+# For Replit/headless: use offscreen rendering
+if platform.system() == 'Darwin':  # macOS
+    os.environ.setdefault("QT_QPA_PLATFORM", "cocoa")
+    os.environ.setdefault("QT_OPENGL", "desktop")
+    os.environ.setdefault("QT_MAC_WANTS_LAYER", "1")
+else:
+    # Replit or headless Linux environment
+    if 'REPL_ID' in os.environ or not os.environ.get('DISPLAY'):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PySide6.QtWidgets import QApplication, QSplashScreen
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap, QSurfaceFormat
 from main_window import MainWindow
 
 # --- Add this helper function ---
@@ -24,6 +35,14 @@ def resource_path(relative_path):
 
 
 def main():
+    # Configure OpenGL surface format for compatibility (especially macOS)
+    fmt = QSurfaceFormat()
+    fmt.setDepthBufferSize(24)
+    fmt.setStencilBufferSize(8)
+    fmt.setVersion(2, 1)  # OpenGL 2.1 - widely supported on macOS
+    fmt.setProfile(QSurfaceFormat.CompatibilityProfile)
+    QSurfaceFormat.setDefaultFormat(fmt)
+    
     app = QApplication(sys.argv)
 
     # Splash screen
