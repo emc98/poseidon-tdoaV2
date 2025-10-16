@@ -1,0 +1,143 @@
+You’re running into a Qt/OpenGL context problem (not your logic). On macOS this usually comes from the wrong Qt platform being selected (e.g., offscreen/minimal) or a profile mismatch. Do this in order:
+
+⸻
+
+1) Stop the suspended process
+
+You paused Python with Ctrl+Z. Bring it back and kill it:
+
+fg        # brings the job to foreground
+Ctrl+C    # stops it
+jobs -l   # should show nothing running
+
+
+⸻
+
+2) Normalize indentation (fix the earlier TabError)
+
+Convert tabs → 4 spaces in main_window.py (and anywhere you pasted):
+
+# from the project root
+python - <<'PY'
+from pathlib import Path, PurePath
+for p in Path('.').rglob('*.py'):
+    t = p.read_text()
+    if '\t' in t:
+        p.write_text(t.replace('\t','    '))
+        print('Fixed tabs:', p)
+PY
+
+
+⸻
+
+3) Set Qt env vars before Qt loads
+
+Add these at the very top of app.py (above any PySide/Qt import):
+
+# ---- app.py (very top) ----
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "cocoa")   # ensure we use the macOS plugin
+os.environ.setdefault("QT_OPENGL", "desktop")       # use system OpenGL
+os.environ.setdefault("QT_MAC_WANTS_LAYER", "1")    # required for newer macOS
+# ---------------------------
+
+
+⸻
+
+4) Pin a safe OpenGL format
+
+Immediately after the env vars and before QApplication(...):
+
+from PySide6.QtGui import QSurfaceFormat
+
+fmt = QSurfaceFormat()
+fmt.setDepthBufferSize(24)
+fmt.setStencilBufferSize(8)
+fmt.setVersion(2, 1)   # macOS supports 2.1 everywhere
+fmt.setProfile(QSurfaceFormat.CompatibilityProfile)
+QSurfaceFormat.setDefaultFormat(fmt)
+
+Then continue with your regular QApplication and window setup.
+
+⸻
+
+5) Quick smoke test (verifies the fix)
+
+Run this one-off to make sure a GL context is creatable:
+
+python - <<'PY'
+import os
+os.environ.setdefault("QT_QPA_PLATFORM","cocoa")
+os.environ.setdefault("QT_OPENGL","desktop")
+os.environ.setdefault("QT_MAC_WANTS_LAYER","1")
+
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QSurfaceFormat
+from PySide6.QtOpenGLWidgets import QOpenGLWidget
+
+fmt = QSurfaceFormat(); fmt.setVersion(2,1); fmt.setProfile(QSurfaceFormat.CompatibilityProfile)
+QSurfaceFormat.setDefaultFormat(fmt)
+
+app = QApplication([])
+w = QOpenGLWidget(); w.resize(300,200); w.show()
+print("QOpenGLWidget created OK")
+app.exec()
+PY
+
+If a small window opens and “created OK” prints, your environment is good. Then run:
+
+python app.py
+
+
+⸻
+
+6) If it still fails, check for common pitfalls
+
+A) Wrong platform plugin active
+
+python - <<'PY'
+import os; print("QT_QPA_PLATFORM =", os.environ.get("QT_QPA_PLATFORM"))
+PY
+
+If it prints anything besides cocoa, your shell is overriding it (e.g., in ~/.zshrc). Add:
+
+export QT_QPA_PLATFORM=cocoa
+
+to your shell, restart the terminal, and try again.
+
+B) Architecture mismatch
+Make sure Python and PySide6 are both ARM64 (on Apple Silicon) or both x86_64 (Rosetta):
+
+python - <<'PY'
+import platform, PySide6, sys
+print("machine:", platform.machine())
+print("PySide6:", PySide6.__version__)
+print("python :", sys.version)
+PY
+
+If you see machine: x86_64 but your Homebrew is ARM (or vice versa), use the matching Python, or reinstall PySide6 in the matching venv.
+
+C) Try a known-good PySide6 version
+Very new Qt builds occasionally regress OpenGL on macOS. If steps 3–5 don’t fix it, pin to an LTS that’s solid with OpenGL:
+
+pip install --upgrade "PySide6<6.6"   # e.g., 6.5.x
+
+Then re-run.
+
+⸻
+
+7) Re-run your app
+
+python app.py
+
+You should now get your GL view (grid, axes) and the 3D tracker working.
+
+⸻
+
+Why this happens
+	•	Qt picks a platform plugin; when it’s not cocoa, it can’t create a macOS GL context (you saw: “This plugin does not support createPlatformOpenGLContext!”).
+	•	Newer Qt/PySide can prefer Metal for QtQuick, but QOpenGLWidget still needs an OpenGL context. The env and format pin that safely.
+
+⸻
+
+If you hit anything weird after this, paste the output of the checks in step 6 and I’ll zero in on it.
