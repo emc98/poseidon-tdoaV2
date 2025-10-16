@@ -55,25 +55,49 @@ If you encounter OpenGL errors on macOS:
 4. If needed, reinstall: `pip install --upgrade 'PySide6>=6.5.0,<6.6.0'`
 
 ## Features
-1. **Enhanced 3D Tracking**: 
-   - Green pyramid marker for sensor array origin
-   - Blue sphere for tracked target
-   - Blue trail line showing target movement history
+
+### 3D Visualization
+1. **Multi-Target Tracking**: 
+   - Vibrant green pyramid (sensor array origin)
+   - Support for N targets with independent colors, trails, and meshes
+   - Smaller sphere radius (1.6m) for better motion visibility
+   - Live HUD overlay showing coordinates in meters
    - Configurable world size and ring radius
-2. **TDOA Solver**: Uses least squares optimization to calculate position from time differences with real metrics
-3. **Terminal Logging**: Displays timestamped position data with coordinates
-4. **File Menu System**:
-   - New Project (Ctrl/Cmd+N) - Clear tracking data and start fresh
-   - Open Project (Ctrl/Cmd+O) - Load project files
-   - Save CSV (Ctrl/Cmd+S) - Export tracking data to CSV
-   - Save CSV As (Ctrl/Cmd+Shift+S) - Save CSV with new filename
-   - Open Recent - Quick access to last 5 files
-   - Quit (Ctrl/Cmd+Q) - Exit application
-5. **CSV Export**: Exports complete tracking data with schema:
-   - timestamp, est_x_m, est_y_m, est_z_m, error_m, n_sensors, tdoa_residual_rms, note
-   - Real calculated metrics (not placeholders)
-6. **Start/Stop Controls**: Toggle tracking on/off
-7. **Dummy Data Generation**: Simulates moving target for testing
+
+2. **Zoom & Camera Controls**:
+   - Zoom In/Out buttons and keyboard shortcuts (+/-, Ctrl/Cmd +/-)
+   - Reset View (R key) - Return to default camera position
+   - Fit to Content (F key) - Auto-fit camera to show all targets
+   - Interactive camera rotation and panning
+
+### Control & Data Panel
+3. **Zoom Controls**: UI buttons and keyboard shortcuts for camera management
+4. **View Options**: 
+   - Toggle trail visibility for all targets
+   - Toggle range ring display
+5. **Simulation Settings**: Configurable update rate (1-60 Hz)
+6. **Live Target Metrics**: Real-time X/Y/Z coordinates in meters for each target
+7. **Color Legend**: Visual guide showing pyramid, targets, and grid colors
+
+### Simulation & Tracking
+8. **Tools Menu**:
+   - Start 3D Simulation (One Target) - Lissajous motion pattern
+   - Start 3D Simulation (Two Targets) - Dual targets with different motion paths
+9. **TDOA Solver**: Least squares optimization with real position error and residual metrics
+10. **Terminal Logging**: Dark-themed console with monospace font, timestamped data
+
+### File Management
+11. **File Menu System**:
+    - New Project (Ctrl/Cmd+N) - Clear tracking data and start fresh
+    - Open Project (Ctrl/Cmd+O) - Load project files
+    - Save CSV (Ctrl/Cmd+S) - Export tracking data to CSV
+    - Save CSV As (Ctrl/Cmd+Shift+S) - Save CSV with new filename
+    - Open Recent - Quick access to last 5 files
+    - Quit (Ctrl/Cmd+Q) - Exit application
+
+12. **CSV Export**: Multi-target data export with schema:
+    - timestamp, target_id, est_x_m, est_y_m, est_z_m, error_m, n_sensors, tdoa_residual_rms, note
+    - Real calculated metrics (not placeholders)
 
 ## Dependencies
 - PySide6 >= 6.5.0
@@ -90,22 +114,44 @@ For full functionality:
 - Python 3.11+
 
 ## Recent Changes (October 16, 2025)
+
+### Initial Setup
 - Set up Replit environment with Python 3.11
 - Installed all required dependencies (PySide6, pyqtgraph, PyOpenGL, numpy, scipy)
 - Fixed path compatibility (Windows → Unix)
-- Created requirements.txt
-- Added .gitignore for Python project
-- Configured for offscreen rendering (limited 3D support)
-- **Enhanced 3D Visualization**: Created tracker3d.py with pyramid/sphere/trail rendering
-- **Added File Menu**: Complete menu system with keyboard shortcuts
-- **Implemented CSV Export**: Real metrics export with proper schema
-- **Updated Target class**: Now includes error_m, n_sensors, tdoa_residual_rms, note fields
-- **Updated TDOA solver**: Calculates real position error and residual metrics
-- **macOS OpenGL Compatibility**: 
-  - Auto-detects macOS and sets appropriate Qt environment variables
-  - Configures OpenGL 2.1 compatibility profile for QOpenGLWidget
-  - Added test_macos_opengl.py diagnostic script
-  - Pinned PySide6 to 6.5.x (stable OpenGL support)
+- Created requirements.txt and .gitignore for Python project
+- Configured for offscreen rendering (limited 3D support in Replit)
+
+### Enhanced 3D Visualization & Multi-Target Support
+- **Multi-Target Architecture**: Refactored tracker3d.py to support N targets
+- **Visual Enhancements**: Vibrant green pyramid (0.00, 0.90, 0.35), smaller spheres (1.6m radius)
+- **Live HUD Overlay**: Real-time coordinate display in meters with dark themed overlay
+- **Zoom Controls**: Added zoom(), reset_view(), fit_to_content() methods
+- **Keyboard Shortcuts**: +/-, R, F keys for camera control
+
+### Professional UI & Controls
+- **Control & Data Panel**: Dark card-themed UI with grouped controls
+  - Zoom controls (buttons + shortcuts)
+  - View options (trail/ring toggles with functional handlers)
+  - Simulation settings (Hz rate control)
+  - Live target metrics (X/Y/Z coordinates in meters)
+  - Color legend (pyramid, targets, grid)
+- **Tools Menu**: Dual simulation modes (one target / two targets)
+  - Single target: Lissajous motion pattern
+  - Dual target: Lissajous + circular with vertical bob
+- **UI Polish**: Styled Start/Stop buttons (red/gray), monospace terminal font, consistent dark theme
+
+### Data Management
+- **File Menu System**: Complete menu with New/Open/Save/Recent/Quit
+- **CSV Export Enhancement**: Added target_id column for multi-target data tracking
+- **Target Class Updates**: Includes error_m, n_sensors, tdoa_residual_rms, note fields
+- **TDOA Solver**: Calculates real position error and residual metrics
+
+### macOS OpenGL Compatibility
+- Auto-detects macOS and sets appropriate Qt environment variables
+- Configures OpenGL 2.1 compatibility profile for QOpenGLWidget
+- Added test_macos_opengl.py diagnostic script
+- Pinned PySide6 to 6.5.x (stable OpenGL support)
 
 ## Known Limitations in Replit
 - OpenGL 3D visualization not fully functional due to platform constraints
